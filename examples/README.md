@@ -40,9 +40,9 @@ python examples/example_full_pipeline.py
 
 Before running the examples:
 
-1. Make sure the virtual environment is activated:
+1. Make sure the conda environment is activated:
    ```bash
-   .venv\Scripts\activate  # Windows
+   conda activate scrapiens
    ```
 
 2. For classification examples, copy `.env.example` to `.env` and add your OpenAI API key:

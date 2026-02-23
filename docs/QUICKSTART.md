@@ -5,8 +5,11 @@ Get Scrapiens running in 5 minutes.
 ## Setup
 
 ```bash
-# Activate virtual environment
-.venv\Scripts\activate  # Windows
+# Create conda environment (first time only)
+conda env create -f environment.yml
+
+# Activate conda environment
+conda activate scrapiens
 
 # Verify dependencies installed
 python -c "import selenium; import openai; print('✅ All OK')"

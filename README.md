@@ -39,14 +39,13 @@ A modular web scraping and AI-powered link classification system for extracting 
 ### 1. Setup
 
 ```bash
-# Create virtual environment
-py -m venv .venv
-.venv\Scripts\activate  # Windows
+# Create conda environment with all dependencies
+conda env create -f environment.yml
 
-# Install dependencies
-pip install -r requirements.txt
+# Activate environment
+conda activate scrapiens
 
-# Setup environment
+# Setup environment file
 copy .env.example .env
 # Edit .env and add your OpenAI API key
 ```
@@ -141,14 +140,15 @@ scrapiens/
 ├── intermediate_outputs/       # Scraped links cache
 ├── output/                     # Final results
 ├── main.py                     # CLI entry point
-└── requirements.txt            # Dependencies
+├── environment.yml             # Conda environment definition
+└── requirements.txt            # Pip dependencies (for reference)
 ```
 
 ## Installation & Setup
 
 ### Prerequisites
 
-- Python 3.7+
+- Anaconda or Miniconda installed
 - Chrome browser (for Selenium fallback)
 - OpenAI API key (for classification)
 
@@ -158,11 +158,14 @@ scrapiens/
 git clone https://github.com/TBergh98/scrapiens.git
 cd scrapiens
 
-py -m venv .venv
-.venv\Scripts\activate
+# Create conda environment from YAML file
+conda env create -f environment.yml
 
-pip install -r requirements.txt
+# Activate environment
+conda activate scrapiens
 ```
+
+**Note:** The conda environment installs Python 3.10 and all dependencies automatically.
 
 ### 2. Environment Setup
 
