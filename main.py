@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import datetime
 from config import get_config
 from utils import setup_logger, get_logger
-from utils.file_utils import load_json
+from utils.file_utils import load_json, save_json
 from scraper import (
     load_sites_from_yaml,
     load_keywords_from_yaml,
@@ -367,33 +367,90 @@ def cmd_extract(args):
         if other_count > 0:
             logger.info(f"Skipping {other_count} URLs classified as 'other' (non-grant pages)")
         
-        if not single_grant_urls:
-            logger.warning("No single_grant URLs found to extract")
-            return 1
-        
-        logger.info(f"Extracting details from {len(single_grant_urls)} single grant URLs")
-        
-        # Import and use extractor
-        from processors.extractor import GrantExtractor
-        from utils.cache import CacheManager
-        
-        cache_manager = CacheManager()
-        extractor = GrantExtractor(model=args.model)
-        
-        # Prepare classification map
-        classification_map = {c['url']: c for c in classifications}
-        
-        # Extract grants with incremental saving
-        extracted_grants = extractor.extract_batch_parallel(
-            single_grant_urls,
-            cache_manager=cache_manager,
-            force_refresh=args.force_refresh,
-            output_file=output_file,
-            classifications=classification_map,
-            keywords=keywords,
-            keyword_classifier=classifier
-        )
-        
+        extracted_grants = []
+        if single_grant_urls:
+            logger.info(f"Extracting details from {len(single_grant_urls)} single grant URLs")
+
+            # Import and use extractor
+            from processors.extractor import GrantExtractor
+            from utils.cache import CacheManager
+
+            cache_manager = CacheManager()
+            extractor = GrantExtractor(model=args.model)
+
+            # Prepare classification map
+            classification_map = {c['url']: c for c in classifications}
+
+            # Extract grants with incremental saving
+            extracted_grants = extractor.extract_batch_parallel(
+                single_grant_urls,
+                cache_manager=cache_manager,
+                force_refresh=args.force_refresh,
+                output_file=output_file,
+                classifications=classification_map,
+                keywords=keywords,
+                keyword_classifier=classifier
+            )
+        else:
+            logger.warning("No single_grant URLs found from classification. Continuing with EC HTML extraction only.")
+            save_json({
+                'grants': [],
+                'stats': {
+                    'total_grants': 0,
+                    'extraction_success': 0,
+                    'total_recipients': 0,
+                    'total_matched_grants': 0
+                }
+            }, output_file, indent=2)
+
+        ec_added = 0
+        ec_html_file = config.get_full_path('paths.input_dir') / 'GrantSpider2.html'
+        if ec_html_file.exists():
+            from scraper.ec_html_extractor import parse_ec_grants_html
+
+            ec_grants = parse_ec_grants_html(ec_html_file)
+            existing_keys = {
+                (grant.get('url') or grant.get('ec_id'))
+                for grant in extracted_grants
+                if isinstance(grant, dict)
+            }
+
+            for grant in ec_grants:
+                key = grant.get('url') or grant.get('ec_id')
+                if key and key not in existing_keys:
+                    extracted_grants.append(grant)
+                    existing_keys.add(key)
+                    ec_added += 1
+
+            merged_data = load_json(output_file)
+            if not isinstance(merged_data, dict):
+                merged_data = {}
+            merged_data['grants'] = extracted_grants
+
+            stats = merged_data.get('stats', {})
+            if not isinstance(stats, dict):
+                stats = {}
+            stats['total_grants'] = len(extracted_grants)
+            stats['extraction_success'] = sum(
+                1 for grant in extracted_grants
+                if isinstance(grant, dict) and grant.get('extraction_success')
+            )
+            stats['total_recipients'] = sum(
+                len(grant.get('recipients', []))
+                for grant in extracted_grants
+                if isinstance(grant, dict) and isinstance(grant.get('recipients', []), list)
+            )
+            stats['total_matched_grants'] = sum(
+                1 for grant in extracted_grants
+                if isinstance(grant, dict) and grant.get('recipients')
+            )
+            merged_data['stats'] = stats
+
+            save_json(merged_data, output_file, indent=2)
+            logger.info(f"Added {ec_added} EC grants from local HTML source: {ec_html_file}")
+        else:
+            logger.warning(f"EC HTML source not found, skipping EC extraction: {ec_html_file}")
+
         # Load saved results to display final stats
         results_data = load_json(output_file)
         
