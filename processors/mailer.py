@@ -197,6 +197,19 @@ class DigestBuilder:
                 'funding_amount': entry.get('funding_amount'),
                 'abstract': entry.get('abstract'),
                 'extraction_date': entry.get('extraction_date'),
+                'source_type': entry.get('source_type'),
+                'ec_id': entry.get('ec_id'),
+                'ec_min_budget': entry.get('ec_min_budget'),
+                'ec_max_budget': entry.get('ec_max_budget'),
+                'ec_application_deadline_raw': entry.get('ec_application_deadline_raw'),
+                'ec_application_type': entry.get('ec_application_type'),
+                'ec_introduction': entry.get('ec_introduction'),
+                'ec_objectives': entry.get('ec_objectives'),
+                'ec_eligibility': entry.get('ec_eligibility'),
+                'ec_application': entry.get('ec_application'),
+                'ec_source': entry.get('ec_source'),
+                'ec_topics': entry.get('ec_topics'),
+                'ec_topics_text': entry.get('ec_topics_text'),
             }
             for match in entry.get('matched_emails', []) or []:
                 email = match.get('email')

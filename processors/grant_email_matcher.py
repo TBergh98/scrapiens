@@ -134,6 +134,27 @@ class GrantEmailMatcher:
         title = grant.get('title', '').strip() if grant.get('title') else None
         if title:
             text_parts.append(title)
+
+        # Include EC-specific fields when available
+        ec_text_fields = [
+            'ec_introduction',
+            'ec_objectives',
+            'ec_eligibility',
+            'ec_application',
+            'ec_topics_text',
+            'ec_application_type',
+            'ec_id',
+        ]
+        for field_name in ec_text_fields:
+            value = grant.get(field_name)
+            if isinstance(value, str) and value.strip():
+                text_parts.append(value.strip())
+
+        topics = grant.get('ec_topics')
+        if isinstance(topics, list):
+            topic_values = [str(item).strip() for item in topics if str(item).strip()]
+            if topic_values:
+                text_parts.append(' '.join(topic_values))
         
         if not text_parts:
             return None
@@ -220,38 +241,6 @@ class GrantEmailMatcher:
         
         stats['final_count'] = len(filtered)
         return filtered, stats
-
-    def _extract_searchable_text(self, grant: Dict) -> Optional[str]:
-
-        """
-        Extract text to search from grant data.
-        
-        Priority: abstract > title
-        Both are searched with OR logic if abstract is None.
-        
-        Args:
-            grant: Grant data dictionary
-            
-        Returns:
-            Combined searchable text or None if both abstract and title are None/empty
-        """
-        text_parts = []
-        
-        # Try abstract first
-        abstract = grant.get('abstract', '').strip() if grant.get('abstract') else None
-        if abstract:
-            text_parts.append(abstract)
-        
-        # Try title as fallback/addition
-        title = grant.get('title', '').strip() if grant.get('title') else None
-        if title:
-            text_parts.append(title)
-        
-        if not text_parts:
-            return None
-        
-        # Combine all available text
-        return ' '.join(text_parts)
 
     def match_grants_to_emails(
         self,
@@ -365,6 +354,19 @@ class GrantEmailMatcher:
                     'extraction_date': grant.get('extraction_date'),
                     'extraction_success': grant.get('extraction_success', True),
                     'extraction_error': grant.get('extraction_error'),
+                    'source_type': grant.get('source_type'),
+                    'ec_id': grant.get('ec_id'),
+                    'ec_min_budget': grant.get('ec_min_budget'),
+                    'ec_max_budget': grant.get('ec_max_budget'),
+                    'ec_application_deadline_raw': grant.get('ec_application_deadline_raw'),
+                    'ec_application_type': grant.get('ec_application_type'),
+                    'ec_introduction': grant.get('ec_introduction'),
+                    'ec_objectives': grant.get('ec_objectives'),
+                    'ec_eligibility': grant.get('ec_eligibility'),
+                    'ec_application': grant.get('ec_application'),
+                    'ec_source': grant.get('ec_source'),
+                    'ec_topics': grant.get('ec_topics'),
+                    'ec_topics_text': grant.get('ec_topics_text'),
                     'matched_emails': [
                         {
                             'email': email,

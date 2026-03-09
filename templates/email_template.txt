@@ -9,6 +9,16 @@ Oggi il sistema ha rilevato {{ total_grants }} bandi compatibili con le tue keyw
   Trovato per: {{ grant.matched_keywords|join(', ') if grant.matched_keywords else 'n.d.' }}
 {% if grant.abstract %}  Abstract: {{ grant.abstract }}
 {% endif %}
+{% if grant.source_type == 'ec_europa_html' or grant.ec_id %}  ID: {{ grant.ec_id or 'n.d.' }}
+  Min budget: {{ grant.ec_min_budget or 'n.d.' }}
+  Max budget: {{ grant.ec_max_budget or 'n.d.' }}
+  Application type: {{ grant.ec_application_type or 'n.d.' }}
+  Topics: {{ grant.ec_topics_text if grant.ec_topics_text else (grant.ec_topics|join(', ') if grant.ec_topics else 'n.d.') }}
+{% if grant.ec_objectives %}  Objectives: {{ grant.ec_objectives }}
+{% endif %}{% if grant.ec_eligibility %}  Eligibility: {{ grant.ec_eligibility }}
+{% endif %}{% if grant.ec_application %}  Application: {{ grant.ec_application }}
+{% endif %}{% if grant.ec_source %}  Source: {{ grant.ec_source }}
+{% endif %}{% endif %}
 
 {% endfor %}Nota: digest generato automaticamente. Verifica le scadenze e segnala eventuali problemi.
 Attenzione: se il sito modifica l’URL di un bando già segnalato, il sistema potrebbe riproporlo come nuovo.
