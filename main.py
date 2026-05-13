@@ -685,18 +685,30 @@ def cmd_send_mails(args):
             logger.error("Please run 'python main.py build-digests' first")
             return 1
 
-    # Send digests
+    # Send digests or admin sample
     try:
-        send_summary = sender.send_digests(
-            digest_file,
-            mode=args.mode,
-            test_recipients=None
-        )
-        logger.info(f"Digests sent: {send_summary['sent']}, Failed: {send_summary['failed']}")
-        
-        # Log sent grants tracking stats
-        stats = sent_manager.get_stats()
-        logger.info(f"Sent grants history: {stats['total_sent_records']} records for {stats['unique_urls']} URLs")
+        if getattr(args, 'admin_sample', False):
+            # Send only a sample digest to admin (no sends to other recipients)
+            admin_email = getattr(args, 'admin_email', None)
+            result = sender.send_admin_sample(digest_file, admin_email=admin_email)
+            if result.get('sent'):
+                logger.info(f"Admin sample sent to {result.get('admin')}")
+            else:
+                logger.error(f"Admin sample send failed: {result.get('error')}")
+            # Still log sent history stats
+            stats = sent_manager.get_stats()
+            logger.info(f"Sent grants history: {stats['total_sent_records']} records for {stats['unique_urls']} URLs")
+        else:
+            send_summary = sender.send_digests(
+                digest_file,
+                mode=args.mode,
+                test_recipients=None
+            )
+            logger.info(f"Digests sent: {send_summary['sent']}, Failed: {send_summary['failed']}")
+
+            # Log sent grants tracking stats
+            stats = sent_manager.get_stats()
+            logger.info(f"Sent grants history: {stats['total_sent_records']} records for {stats['unique_urls']} URLs")
     except Exception as e:
         logger.error(f"Digest sending failed: {e}", exc_info=True)
         return 1
@@ -1068,6 +1080,15 @@ Examples:
         '--skip-alert',
         action='store_true',
         help='Skip sending alert summary to admin'
+    )
+    parser_send.add_argument(
+        '--admin-sample',
+        action='store_true',
+        help='Send a single sample digest (largest) to admin only, do not send to other recipients'
+    )
+    parser_send.add_argument(
+        '--admin-email',
+        help='Override admin email for the sample (default: configured alert email)'
     )
     
     # Pipeline command

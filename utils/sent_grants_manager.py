@@ -28,7 +28,7 @@ Data Structure:
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from utils.file_utils import ensure_directory, load_json, save_json
 from utils.logger import get_logger
@@ -63,7 +63,7 @@ class SentGrantsManager:
         """Load history from file or return empty structure."""
         if self.history_file.exists():
             try:
-                history = load_json(str(self.history_file))
+                history = load_json(self.history_file)
                 logger.debug(f"Loaded sent grants history from {self.history_file}")
                 return history
             except Exception as e:
@@ -89,7 +89,7 @@ class SentGrantsManager:
             self.history["stats"]["total_recipients"] = self._count_unique_recipients()
             self.history["stats"]["total_sent_records"] = self._count_total_records()
 
-            save_json(str(self.history_file), self.history)
+            save_json(self.history, self.history_file)
             logger.debug(f"Saved sent grants history to {self.history_file}")
         except Exception as e:
             logger.error(f"Failed to save {self.history_file}: {e}")
@@ -132,7 +132,7 @@ class SentGrantsManager:
         logger.debug(f"Marked grant {grant_url} as sent to {recipient_email}")
         self._save_history()
 
-    def mark_sent_batch(self, records: List[Dict[str, any]]) -> None:
+    def mark_sent_batch(self, records: List[Dict[str, Any]]) -> None:
         """
         Mark multiple grants as sent in batch.
 

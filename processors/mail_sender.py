@@ -75,6 +75,7 @@ class MailSender:
         # Error tracking
         self.failed_sends: List[Dict[str, Any]] = []
         self.successful_sends: List[str] = []
+        self.skipped_sends: List[str] = []
 
     def find_latest_digest(self, directory: Optional[Path] = None) -> Path:
         """Return the most recent email_digests_*.json by timestamp in filename."""
@@ -151,6 +152,12 @@ class MailSender:
 
         # Send digests
         for digest in digests:
+            if self._should_skip_digest(digest):
+                recipient = digest.get("email", "unknown")
+                self.skipped_sends.append(recipient)
+                logger.info(f"↷ Skipping already-sent digest for {recipient}")
+                continue
+
             self._send_single_digest(digest)
 
         # Compile summary
@@ -159,13 +166,32 @@ class MailSender:
             "total_digests": len(digests),
             "sent": len(self.successful_sends),
             "failed": len(self.failed_sends),
+            "skipped": len(self.skipped_sends),
             "failed_recipients": [f["recipient"] for f in self.failed_sends],
+            "skipped_recipients": list(self.skipped_sends),
             "timestamp": datetime.now().isoformat(),
         }
 
         logger.info(f"Digest sending: {summary['sent']} sent, {summary['failed']} failed")
 
         return summary
+
+    def _should_skip_digest(self, digest: Dict[str, Any]) -> bool:
+        """Return True when every grant in the digest was already sent to the recipient."""
+        if self.dry_run:
+            return False
+
+        recipient = digest.get("email")
+        grants = digest.get("grants", [])
+
+        if not recipient or not grants:
+            return False
+
+        grant_urls = [grant.get("url") for grant in grants if grant.get("url")]
+        if not grant_urls:
+            return False
+
+        return all(self.sent_grants_manager.was_sent_to(grant_url, recipient) for grant_url in grant_urls)
 
     def _send_single_digest(self, digest: Dict[str, Any]) -> None:
         """Send a single digest to its recipient and track sent grants."""
@@ -379,6 +405,69 @@ class MailSender:
             context["alert_error"] = str(e)
 
         return context
+
+    def send_admin_sample(
+        self,
+        source_path: Path,
+        admin_email: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Send a single sample digest (the digest with the most grants) to the admin email.
+
+        This does NOT iterate over all recipients — it selects the digest with highest
+        `total_grants` and sends that HTML/text to the provided admin email. Grants
+        are marked as sent for the admin recipient only.
+
+        Args:
+            source_path: Path to email_digests_*.json
+            admin_email: Email address to send the sample to (defaults to alert_email)
+
+        Returns:
+            Dict with send result
+        """
+        source_path = Path(source_path)
+        data = load_json(source_path)
+        if not isinstance(data, dict) or "digests" not in data:
+            raise ValueError("Input file must contain 'digests' list")
+
+        digests = data.get("digests", [])
+        if not digests:
+            raise ValueError("No digests available in source file")
+
+        # Pick digest with max total_grants (fallback: first)
+        try:
+            chosen = max(digests, key=lambda d: d.get("total_grants", 0))
+        except Exception:
+            chosen = digests[0]
+
+        recipient = admin_email or self.alert_email or "scouting.bandi@izsvenezie.it"
+        html_body = chosen.get("html_body", "")
+        text_body = chosen.get("text_body", "")
+        subject = f"[Sample Digest] Esempio digest per admin - {chosen.get('total_grants',0)} bandi"
+
+        result: Dict[str, Any] = {"admin": recipient, "sent": False, "error": None}
+        try:
+            self._send_email(to=recipient, subject=subject, html_body=html_body, text_body=text_body)
+            logger.info(f"✓ Admin sample sent to {recipient}")
+            result["sent"] = True
+
+            # Track sent grants for admin only
+            if not self.dry_run and chosen.get("grants"):
+                for grant in chosen.get("grants", []):
+                    url = grant.get("url")
+                    if url:
+                        self.sent_grants_manager.mark_sent(
+                            grant_url=url,
+                            recipient_email=recipient,
+                            email_delivered=True,
+                        )
+                logger.debug(f"Tracked {len(chosen.get('grants', []))} grants as sent to admin {recipient}")
+
+        except Exception as e:
+            logger.error(f"✗ Failed to send admin sample to {recipient}: {e}")
+            result["error"] = str(e)
+
+        return result
 
     def _render_template(self, template_name: str, context: Dict[str, Any]) -> str:
         """Render a template with context."""
