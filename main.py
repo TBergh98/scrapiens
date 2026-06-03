@@ -32,6 +32,16 @@ def _load_sites_and_keywords():
     return sites, keywords
 
 
+def _resolve_latest_ec_html_file(config=None):
+    """Resolve the latest EC GrantSpider HTML file from the versioned input directory."""
+    config = config or get_config()
+    versions_dir = config.get_full_path('paths.ec_html_versions_dir')
+
+    from utils.ec_html_history_manager import resolve_latest_ec_html_file
+
+    return resolve_latest_ec_html_file(versions_dir)
+
+
 def cmd_scrape(args):
     """Execute the scraping command."""
     # Set logging level if verbose flag is set
@@ -111,11 +121,11 @@ def cmd_scrape_ec_api(args):
     run_date = config.initialize_run(is_full_pipeline=False, step_name='01_scrape')
     logger.info(f"[Date] Using run folder: {run_date}")
 
-    input_dir = config.get_full_path('paths.input_dir')
-    html_file = input_dir / 'GrantSpider2.html'
-    if not html_file.exists():
-        logger.error(f"EC HTML source file not found: {html_file}")
-        logger.error("Please add input/GrantSpider2.html")
+    try:
+        html_file = _resolve_latest_ec_html_file(config)
+    except FileNotFoundError as exc:
+        logger.error(str(exc))
+        logger.error("Please add one or more HTML versions to input/grantspider_versions/")
         return 1
 
     try:
@@ -130,6 +140,7 @@ def cmd_scrape_ec_api(args):
         payload = {
             'source_type': 'ec_europa_html',
             'html_file': str(html_file),
+            'html_version': html_file.name,
             'prepared_at': datetime.now().isoformat(),
             'note': 'EC extraction reads the local HTML file directly in extract-ec-api.'
         }
@@ -155,27 +166,36 @@ def cmd_extract_ec_api(args):
     run_date = config.initialize_run(is_full_pipeline=False, step_name='04_extract')
     logger.info(f"[Date] Using run folder: {run_date}")
 
-    input_dir = config.get_full_path('paths.input_dir')
-    html_file = input_dir / 'GrantSpider2.html'
-    if not html_file.exists():
-        logger.error(f"EC HTML source file not found: {html_file}")
-        logger.error("Please add input/GrantSpider2.html")
+    from utils.ec_html_history_manager import ECGrantHistoryManager
+
+    try:
+        html_file = _resolve_latest_ec_html_file(config)
+    except FileNotFoundError as exc:
+        logger.error(str(exc))
+        logger.error("Please add one or more HTML versions to input/grantspider_versions/")
         return 1
 
     try:
-        import json
         from scraper.ec_html_extractor import parse_ec_grants_html
 
+        history_manager = ECGrantHistoryManager(config.get_full_path('paths.ec_html_history_file'))
         extracted_grants = parse_ec_grants_html(html_file)
+        new_grants, excluded_count = history_manager.filter_new_grants(extracted_grants)
+
+        for grant in new_grants:
+            grant['ec_html_source'] = str(html_file)
+            grant['ec_html_version'] = html_file.name
 
         extract_folder = config.ensure_dated_folder('04_extract', run_date)
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         output_file = extract_folder / f"extracted_grants_ec_europa_{timestamp}.json"
 
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump(extracted_grants, f, indent=2, ensure_ascii=False)
+        save_json(new_grants, output_file, indent=2)
+        history_manager.record_processed_version(html_file, new_grants)
 
-        logger.info(f"✅ Parsed {len(extracted_grants)} grants from {html_file.name}")
+        logger.info(f"✅ Parsed {len(new_grants)} grants from {html_file.name}")
+        if excluded_count:
+            logger.info(f"Skipped {excluded_count} grants already seen in previous HTML versions")
         logger.info(f"[Output] saved to: {output_file}")
         logger.info("=== EC Europa HTML Extraction Complete ===")
         return 0
@@ -404,11 +424,20 @@ def cmd_extract(args):
             }, output_file, indent=2)
 
         ec_added = 0
-        ec_html_file = config.get_full_path('paths.input_dir') / 'GrantSpider2.html'
-        if ec_html_file.exists():
+        from utils.ec_html_history_manager import ECGrantHistoryManager
+
+        try:
+            ec_html_file = _resolve_latest_ec_html_file(config)
+        except FileNotFoundError as exc:
+            logger.warning(str(exc))
+            ec_html_file = None
+
+        if ec_html_file is not None:
             from scraper.ec_html_extractor import parse_ec_grants_html
 
+            history_manager = ECGrantHistoryManager(config.get_full_path('paths.ec_html_history_file'))
             ec_grants = parse_ec_grants_html(ec_html_file)
+            ec_grants, excluded_count = history_manager.filter_new_grants(ec_grants)
             existing_keys = {
                 (grant.get('url') or grant.get('ec_id'))
                 for grant in extracted_grants
@@ -418,6 +447,8 @@ def cmd_extract(args):
             for grant in ec_grants:
                 key = grant.get('url') or grant.get('ec_id')
                 if key and key not in existing_keys:
+                    grant['ec_html_source'] = str(ec_html_file)
+                    grant['ec_html_version'] = ec_html_file.name
                     extracted_grants.append(grant)
                     existing_keys.add(key)
                     ec_added += 1
@@ -447,7 +478,10 @@ def cmd_extract(args):
             merged_data['stats'] = stats
 
             save_json(merged_data, output_file, indent=2)
+            history_manager.record_processed_version(ec_html_file, ec_grants)
             logger.info(f"Added {ec_added} EC grants from local HTML source: {ec_html_file}")
+            if excluded_count:
+                logger.info(f"Skipped {excluded_count} EC grants already seen in previous HTML versions")
         else:
             logger.warning(f"EC HTML source not found, skipping EC extraction: {ec_html_file}")
 

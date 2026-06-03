@@ -26,6 +26,10 @@ paths:
   output_extract_dir: "intermediate_outputs/04_extract"
   site_profiles_file: "intermediate_outputs/04_extract/site_profiles.json"
   grants_cache_file: "intermediate_outputs/04_extract/grants_cache.json"
+
+  # EC Europa HTML versioned inputs and history
+  ec_html_versions_dir: "input/grantspider_versions"
+  ec_html_history_file: "intermediate_outputs/ec_html_history.json"
   
   # Cross-run deduplication
   seen_urls_file: "intermediate_outputs/seen_urls.json"
