@@ -105,6 +105,10 @@ class DigestBuilder:
         if not grouped:
             logger.warning("No matched emails found in source data; digest will be empty")
 
+        # Recipients without matches still get a "run completed, nothing new" email
+        for email in (data.get('filter_stats') or {}).get('per_recipient_stats', {}):
+            grouped.setdefault(email, [])
+
         digests: List[Dict[str, Any]] = []
         total_grants = 0
 

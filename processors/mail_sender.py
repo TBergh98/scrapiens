@@ -201,7 +201,8 @@ class MailSender:
         grants = digest.get("grants", [])
 
         try:
-            subject = f"Digest bandi - {digest.get('total_grants', 0)} nuovi bandi trovati"
+            total = digest.get('total_grants', 0)
+            subject = f"Digest bandi - {total} nuovi bandi trovati" if total else "Digest bandi - nessun nuovo bando trovato"
             self._send_email(
                 to=recipient,
                 subject=subject,

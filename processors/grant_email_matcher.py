@@ -20,6 +20,7 @@ Performance optimizations:
 
 import re
 import json
+import hashlib
 from pathlib import Path
 from datetime import datetime, date
 from typing import Dict, List, Set, Tuple, Optional
@@ -162,6 +163,52 @@ class GrantEmailMatcher:
         # Combine all available text
         return ' '.join(text_parts)
 
+    def _normalize_grantspider_grants(self, grants: List[Dict]) -> Tuple[List[Dict], int]:
+        """Convert GrantSpider records to the internal extracted-grant format."""
+        normalized = []
+        seen = set()
+        duplicates_removed = 0
+
+        for grant in grants:
+            title = str(grant.get('titolo') or grant.get('title') or '').strip()
+            identifier = str(grant.get('id') or '').strip()
+            deadline = str(grant.get('deadline') or '').strip()
+            if identifier and identifier.upper() != 'N/A':
+                dedup_key = ('id', identifier)
+            else:
+                dedup_key = ('fallback', title.casefold(), deadline)
+            if dedup_key in seen:
+                duplicates_removed += 1
+                continue
+            seen.add(dedup_key)
+
+            stable_id = identifier if identifier and identifier.upper() != 'N/A' else hashlib.sha256(
+                f'{title}|{deadline}'.encode('utf-8')
+            ).hexdigest()[:16]
+            normalized_deadline = deadline
+            try:
+                normalized_deadline = datetime.strptime(deadline, '%d/%m/%Y').date().isoformat()
+            except ValueError:
+                pass
+
+            normalized.append({
+                'url': f'grantspider:{stable_id}',
+                'title': title,
+                'abstract': str(grant.get('summary') or grant.get('abstract') or '').strip(),
+                'deadline': normalized_deadline,
+                'funding_amount': grant.get('budget'),
+                'organization': grant.get('id'),
+                'ec_id': grant.get('id'),
+                'ec_application_type': grant.get('submission'),
+                'ec_topics_text': grant.get('topics'),
+                'source_type': 'grantspider',
+                'extraction_success': True,
+            })
+
+        if duplicates_removed:
+            logger.info(f'Removed {duplicates_removed} duplicate GrantSpider records')
+        return normalized, duplicates_removed
+
     def _is_deadline_expired(self, deadline_str: Optional[str]) -> bool:
         """
         Check if a deadline has expired (passed today).
@@ -170,7 +217,7 @@ class GrantEmailMatcher:
             deadline_str: Deadline string in various date formats, or None
             
         Returns:
-            True if deadline < today, False if deadline >= today or cannot parse
+            True if deadline <= today, False if deadline > today or cannot parse
         """
         if not deadline_str:
             return False  # No deadline = not expired
@@ -178,7 +225,7 @@ class GrantEmailMatcher:
         try:
             from dateutil import parser as date_parser
             deadline_date = date_parser.parse(deadline_str).date()
-            return deadline_date < date.today()
+            return deadline_date <= date.today()  # due today = too late to apply
         except Exception as e:
             logger.debug(f"Could not parse deadline '{deadline_str}': {e} - treating as not expired")
             return False
@@ -437,6 +484,11 @@ class GrantEmailMatcher:
             if not grants:
                 logger.error(f"No grants found in data")
                 return False, None
+
+            if any(isinstance(grant, dict) and 'titolo' in grant for grant in grants):
+                grants, duplicates_removed = self._normalize_grantspider_grants(grants)
+            else:
+                duplicates_removed = 0
             
             logger.info(f"Loaded {len(grants)} grants")
             
@@ -454,6 +506,7 @@ class GrantEmailMatcher:
                 'grants_file': grants_file,
                 'keywords_file': keywords_file,
                 'total_grants': len(grants),
+                'duplicates_removed': duplicates_removed,
                 'grants_with_keyword_matches': count_with_matches,
                 'match_rate': round(count_with_matches / len(grants) * 100, 2) if grants else 0,
                 'total_emails': len(self.keywords_data),

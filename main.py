@@ -633,6 +633,46 @@ def cmd_build_digests(args):
         return 1
 
 
+def cmd_process_grantspider(args):
+    """Run keyword matching and digest generation for a GrantSpider JSON export."""
+    config = get_config()
+    input_file = Path(args.input)
+    if not input_file.exists():
+        logger.error(f"GrantSpider input file not found: {input_file}")
+        return 1
+
+    from processors.grant_email_matcher import process_grants_by_keywords
+
+    run_date = config.initialize_run(is_full_pipeline=False, step_name='05_match_keywords')
+    match_folder = config.ensure_dated_folder('05_match_keywords', run_date)
+    digest_folder = config.ensure_dated_folder('06_digests', run_date)
+    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    match_file = match_folder / f"grants_by_keywords_emails_{timestamp}.json"
+    digest_file = digest_folder / f"email_digests_{timestamp}.json"
+    keywords_file = config.get_full_path('paths.input_dir') / config.get('input_files.keywords_file')
+
+    try:
+        success, _ = process_grants_by_keywords(
+            str(input_file),
+            str(keywords_file),
+            str(match_file),
+            config,
+            exclude_already_sent=not args.include_sent,
+            exclude_failed_extraction=not args.retry_failed,
+            exclude_expired_deadline=not args.include_expired,
+        )
+        if not success:
+            return 1
+        DigestBuilder(template_dir=Path(args.template_dir) if args.template_dir else None).build_digests(
+            match_file, digest_file
+        )
+        logger.info(f"GrantSpider processing complete: {digest_file}")
+        return 0
+    except Exception as e:
+        logger.error(f"GrantSpider processing failed: {e}", exc_info=True)
+        return 1
+
+
 def cmd_clear_history(args):
     """Clear the seen URLs history."""
     logger.info("=== Clearing Seen URLs History ===")
@@ -1092,6 +1132,17 @@ Examples:
         '--template-dir',
         help='Optional template directory override'
     )
+
+    # GrantSpider import command
+    parser_grantspider = subparsers.add_parser(
+        'process-grantspider',
+        help='Normalize a GrantSpider JSON export, match keywords, and build digests'
+    )
+    parser_grantspider.add_argument('-i', '--input', required=True, help='GrantSpider JSON export')
+    parser_grantspider.add_argument('-t', '--template-dir', help='Optional template directory override')
+    parser_grantspider.add_argument('--retry-failed', action='store_true')
+    parser_grantspider.add_argument('--include-expired', action='store_true')
+    parser_grantspider.add_argument('--include-sent', action='store_true')
     
     # Send mails command
     parser_send = subparsers.add_parser('send-mails', help='Send email digests to recipients and alert summary to admin')
@@ -1203,6 +1254,7 @@ Examples:
         'extract': cmd_extract,
         'match-keywords': cmd_match_keywords,
         'build-digests': cmd_build_digests,
+        'process-grantspider': cmd_process_grantspider,
         'send-mails': cmd_send_mails,
         'pipeline': cmd_pipeline,
         'clear-history': cmd_clear_history

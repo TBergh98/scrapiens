@@ -34,7 +34,11 @@
   <div class="container">
     <div class="header">
       <h1>Ciao {{ display_name }},</h1>
+      {% if total_grants %}
       <div>Oggi il sistema ha rilevato {{ total_grants }} bandi compatibili con le tue keywords: {{ keywords|join(', ') if keywords else 'n.d.' }}.</div>
+      {% else %}
+      <div>La ricerca di oggi è stata eseguita correttamente, ma non sono stati trovati nuovi bandi compatibili con le tue keywords.</div>
+      {% endif %}
     </div>
 
     <div class="summary">
@@ -43,7 +47,9 @@
 
     {% for grant in grants %}
     <div class="card">
-      <h2 class="title"><a href="{{ grant.url }}" target="_blank" rel="noopener noreferrer">{{ grant.title or 'Titolo non disponibile' }}</a></h2>
+      {% set has_link = grant.url and grant.url.startswith('http') %}
+      <h2 class="title">{% if has_link %}<a href="{{ grant.url }}" target="_blank" rel="noopener noreferrer">{{ grant.title or 'Titolo non disponibile' }}</a>{% else %}{{ grant.title or 'Titolo non disponibile' }}{% endif %}</h2>
+      {% if not has_link %}<div class="meta">Link: non disponibile</div>{% endif %}
       <div class="meta">
         {% if grant.organization %}<span>{{ grant.organization }}</span>{% endif %}
         <span class="badge deadline-{{ grant.deadline_status }}">{{ grant.deadline_label }}</span>

@@ -1,11 +1,11 @@
 Ciao {{ display_name }},
 
-Oggi il sistema ha rilevato {{ total_grants }} bandi compatibili con le tue keywords: {{ keywords|join(', ') if keywords else 'n.d.' }}.
+{% if total_grants %}Oggi il sistema ha rilevato {{ total_grants }} bandi compatibili con le tue keywords: {{ keywords|join(', ') if keywords else 'n.d.' }}.{% else %}La ricerca di oggi è stata eseguita correttamente, ma non sono stati trovati nuovi bandi compatibili con le tue keywords.{% endif %}
 
 {% for grant in grants %}- {{ grant.title or 'Titolo non disponibile' }}
   Ente: {{ grant.organization or 'n.d.' }}
   Scadenza: {{ grant.deadline_label }}
-  Link: {{ grant.url or 'n.d.' }}
+  Link: {{ grant.url if grant.url and grant.url.startswith('http') else 'non disponibile' }}
   Trovato per: {{ grant.matched_keywords|join(', ') if grant.matched_keywords else 'n.d.' }}
 {% if grant.abstract %}  Abstract: {{ grant.abstract }}
 {% endif %}
